@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Interaktives Physik-Labor zur Untersuchung von Luft, Wärme, Dichte und Auftrieb.">
+    <title>Physik Labor: Wärme, Dichte & Auftrieb</title>
+    
+    <!-- Favicon (Emoji als Icon für den Tab) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧪</text></svg>">
+
+    <!-- Tailwind CSS (via CDN für einfache Einbindung ohne Build-Prozess) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- MathJax Konfiguration & Loader für Formeln -->
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']]
+            },
+            svg: {
+                fontCache: 'global'
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        /* Hilfsklassen für Animationen und Slider */
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        .correct { border-color: #22c55e !important; background-color: #f0fdf4 !important; }
+        .incorrect { border-color: #ef4444 !important; background-color: #fef2f2 !important; }
+        
+        /* Styling für den Range-Slider */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            margin-top: -10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            background: #e5e7eb;
+            border-radius: 2px;
+        }
+        
+        /* Modal Animation */
+        .modal-enter { animation: modalPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        @keyframes modalPop {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans leading-relaxed flex flex-col min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-blue-600 text-white p-6 shadow-lg">
+        <div class="max-w-4xl mx-auto">
+            <h1 class="text-3xl font-bold">🧪 Physik Labor: Luft, Wärme & Dichte</h1>
+            <p class="text-blue-100 mt-2">Untersuche das Verhalten von Luft bei Erwärmung</p>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto p-4 space-y-8 flex-grow">
+
+        <!-- SIMULATION SECTION -->
+        <section class="bg-white rounded-xl shadow-md p-6 border border-slate-200">
+            <h2 class="text-xl font-bold text-slate-700 mb-4 flex items-center">
+                <span class="bg-blue-100 text-blue-600 rounded-full w-8 h-8 flex items-center justify-center mr-3">1</span>
+                Simulation
+            </h2>
+            
+            <div class="grid md:grid-cols-2 gap-8 items-center">
+                <!-- Canvas Container -->
+                <div class="relative bg-slate-100 border-2 border-slate-300 rounded-lg h-64 overflow-hidden shadow-inner select-none" id="canvas-container">
+                    <!-- Background hint -->
+                    <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <span class="text-slate-200 text-6xl font-bold uppercase tracking-widest">Luft</span>
+                    </div>
+                    
+                    <canvas id="gasCanvas" class="w-full h-full block relative z-10"></canvas>
+                    
+                    <!-- Lid/Piston Visual -->
+                    <div id="piston" class="absolute left-0 right-0 border-b-4 border-slate-600 bg-slate-200/50 transition-all duration-300 pointer-events-none z-20" style="top: 0; height: 10px;"></div>
+                    <div class="absolute bottom-2 right-2 bg-white/80 px-2 py-1 rounded text-xs text-slate-500 z-30 shadow-sm border border-slate-200">
+                        Teilchen: <span id="particleCountDisplay">50</span>
+                    </div>
+                </div>
+
+                <!-- Controls -->
+                <div class="space-y-6">
+                    <div>
+                        <label for="tempSlider" class="block text-sm font-medium text-slate-700 mb-2">Temperaturregler</label>
+                        <input type="range" id="tempSlider" min="0" max="100" value="0" class="w-full bg-transparent appearance-none cursor-pointer">
+                        <div class="flex justify-between text-sm text-slate-500 mt-1">
+                            <span class="text-blue-500 font-bold">❄️ Kalt</span>
+                            <span class="text-red-500 font-bold">🔥 Warm</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-50 p-4 rounded-lg space-y-3 shadow-sm border border-slate-100">
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-600">Volumen (Raum):</span>
+                            <div class="w-24 h-4 bg-gray-200 rounded-full overflow-hidden">
+                                <div id="volBar" class="h-full bg-green-500 transition-all duration-300" style="width: 20%"></div>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-600">Dichte (Gedränge):</span>
+                            <div class="w-24 h-4 bg-gray-200 rounded-full overflow-hidden">
+                                <div id="densBar" class="h-full bg-purple-500 transition-all duration-300" style="width: 100%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-sm text-slate-500 italic">Beobachte: Bewegen sich die Luftteilchen schneller? Wird der Raum größer?</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- WORKSHEET SECTION -->
+        <section class="bg-white rounded-xl shadow-md p-6 border border-slate-200">
+            <h2 class="text-xl font-bold text-slate-700 mb-6 flex items-center">
+                <span class="bg-blue-100 text-blue-600 rounded-full w-8 h-8 flex items-center justify-center mr-3">2</span>
+                Protokoll & Analyse
+            </h2>
+
+            <form id="quizForm" class="space-y-8">
+                
+                <!-- Question 1 -->
+                <div class="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                    <h3 class="font-semibold text-slate-700 mb-3">1. Beobachtung der Größen</h3>
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span>Vergleiche die Anzahl der Luftteilchen. Die Masse ($m$) ist daher:</span>
+                            <select data-correct="gleich" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                                <option value="">- bitte wählen -</option>
+                                <option value="größer">größer</option>
+                                <option value="kleiner">kleiner</option>
+                                <option value="gleich">gleich (konstant)</option>
+                            </select>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span>Das Volumen ($V$) wird beim Erwärmen:</span>
+                            <select data-correct="größer" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                                <option value="">- bitte wählen -</option>
+                                <option value="größer">größer</option>
+                                <option value="kleiner">kleiner</option>
+                                <option value="gleich">gleich (konstant)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Question 2 -->
+                <div class="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                    <h3 class="font-semibold text-slate-700 mb-3">2. Herleitung der Dichte</h3>
+                    <p class="mb-2 text-sm text-slate-500">Die Dichte beschreibt, wie dicht die Luftteilchen gedrängt sind.</p>
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span>Im warmen Zustand haben die Teilchen</span>
+                            <select data-correct="mehr" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                                <option value="">- ? -</option>
+                                <option value="mehr">mehr</option>
+                                <option value="weniger">weniger</option>
+                            </select>
+                            <span>Platz als im kalten Zustand.</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span>Das Gedränge ist also</span>
+                            <select data-correct="kleiner" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                                <option value="">- ? -</option>
+                                <option value="größer">größer</option>
+                                <option value="kleiner">kleiner</option>
+                            </select>
+                            <span>.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Question 3 -->
+                <div class="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                    <h3 class="font-semibold text-slate-700 mb-3">3. Mathematische Herleitung</h3>
+                    
+                    <!-- Logic Step -->
+                    <div class="mb-4 pb-4 border-b border-slate-200">
+                        <p class="mb-2 text-sm"><strong>Logik-Check:</strong> Wir haben gesehen: Wenn das Volumen ($V$) <em>größer</em> wird, wird die Dichte ($\rho$) <em>kleiner</em>.</p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span>In der Mathematik bedeutet das: Das Volumen muss im Bruch nach</span>
+                            <select data-correct="unten" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                                <option value="">- ? -</option>
+                                <option value="oben">oben (Zähler)</option>
+                                <option value="unten">unten (Nenner)</option>
+                            </select>
+                            <span>.</span>
+                        </div>
+                    </div>
+
+                    <!-- Formula Step -->
+                    <p class="mb-2 text-sm">Setze die Formel nun zusammen:</p>
+                    <div class="flex items-center gap-4 flex-wrap">
+                        <span class="font-bold text-lg">Dichte ($\rho$) = </span>
+                        <div class="flex flex-col items-center justify-center">
+                            <select data-correct="Masse" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white mb-1 text-center w-32 focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                                <option value="">?</option>
+                                <option value="Masse">Masse ($m$)</option>
+                                <option value="Volumen">Volumen ($V$)</option>
+                            </select>
+                            <div class="w-full h-0.5 bg-slate-800 my-1"></div>
+                            <select data-correct="Volumen" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white mt-1 text-center w-32 focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                                <option value="">?</option>
+                                <option value="Masse">Masse ($m$)</option>
+                                <option value="Volumen">Volumen ($V$)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Question 4 -->
+                <div class="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                    <h3 class="font-semibold text-slate-700 mb-3">4. Der Merksatz</h3>
+                    <div class="leading-loose">
+                        "Da bei der Erwärmung das Volumen 
+                        <select data-correct="steigt" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white mx-1 focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                            <option value="">...</option>
+                            <option value="steigt">steigt</option>
+                            <option value="sinkt">sinkt</option>
+                        </select>
+                        , die Masse aber 
+                        <select data-correct="gleich" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white mx-1 focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                            <option value="">...</option>
+                            <option value="gleich">gleich</option>
+                            <option value="anders">anders</option>
+                        </select>
+                        bleibt, muss die Dichte 
+                        <select data-correct="sinken" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white mx-1 focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                            <option value="">...</option>
+                            <option value="steigen">steigen</option>
+                            <option value="sinken">sinken</option>
+                        </select>
+                        ."
+                    </div>
+                </div>
+
+                <!-- Question 5 -->
+                <div class="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                    <h3 class="font-semibold text-slate-700 mb-3">5. Die Regel des Auftriebs</h3>
+                    
+                    <div class="space-y-4 mb-4 text-sm text-slate-600">
+                        <p>
+                            <strong>Vergleich mit Wasser:</strong><br>
+                            Ein Stück Holz schwimmt oben auf dem Wasser, weil es eine <em>geringere Dichte</em> hat als das Wasser.<br>
+                            Ein Stein dagegen sinkt nach unten, weil er eine <em>höhere Dichte</em> hat.
+                        </p>
+                        <div class="p-3 bg-blue-50 rounded border border-blue-100">
+                            <strong>Übertragung auf die Luft:</strong><br>
+                            Die warme Luft (in der Rakete) hat eine geringere Dichte. Sie verhält sich also wie das <strong>Holz</strong>.<br>
+                            Die kalte Umgebungsluft hat eine höhere Dichte. Sie verhält sich wie das <strong>Wasser</strong>.
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-wrap font-medium text-slate-800">
+                        <span>Deshalb:</span>
+                        <select data-correct="steigt" class="quiz-select border border-slate-300 rounded px-2 py-1 bg-white focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer">
+                            <option value="">...</option>
+                            <option value="steigt">steigt die warme Luft nach oben (schwebt)</option>
+                            <option value="sinkt">sinkt die warme Luft nach unten</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex gap-4 pt-4 border-t border-slate-200">
+                    <button type="button" onclick="checkAnswers()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-colors shadow-md flex-1 md:flex-none transform hover:-translate-y-0.5">
+                        ✅ Antworten prüfen
+                    </button>
+                    <button type="button" onclick="resetQuiz()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-3 px-6 rounded-lg transition-colors transform hover:-translate-y-0.5">
+                        🔄 Zurücksetzen
+                    </button>
+                </div>
+
+                <!-- Result Message -->
+                <div id="resultMessage" class="hidden p-4 rounded-lg text-center font-bold"></div>
+
+            </form>
+        </section>
+
+    </main>
+
+    <!-- SUMMARY MODAL (Hidden by default) -->
+    <div id="summaryModal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 backdrop-blur-sm p-4">
+        <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl max-w-6xl w-full border-4 border-blue-100 modal-enter overflow-y-auto max-h-[95vh]">
+            
+            <!-- Header (Full width) -->
+            <div class="text-center mb-6 border-b border-slate-100 pb-4">
+                <div class="inline-block p-2 rounded-full bg-green-100 mb-2">
+                    <span class="text-2xl">🏆</span>
+                </div>
+                <h2 class="text-2xl font-bold text-slate-800">Experiment abgeschlossen!</h2>
+                <p class="text-slate-500 text-sm mt-1">📸 Mach jetzt einen Screenshot von dieser Zusammenfassung für dein Heft.</p>
+            </div>
+            
+            <!-- Landscape Layout: Grid with 2 Columns -->
+            <div class="grid md:grid-cols-2 gap-8 items-start">
+                
+                <!-- Left Column: Protocol Text -->
+                <div class="space-y-4 bg-slate-50 p-6 rounded-xl border border-slate-200 text-left text-slate-700 leading-relaxed shadow-inner h-full">
+                    <h3 class="font-bold text-blue-800 border-b border-blue-200 pb-2 mb-4 text-lg">Protokoll: Wärme & Auftrieb</h3>
+
+                    <p>
+                        <strong class="text-slate-900">1. Beobachtung:</strong><br>
+                        Bei Erwärmung bleibt die Masse (Anzahl der Teilchen) <span class="text-green-600 font-bold bg-green-50 px-1 rounded">gleich</span>, aber das Volumen wird <span class="text-green-600 font-bold bg-green-50 px-1 rounded">größer</span>.
+                    </p>
+                    
+                    <p>
+                        <strong class="text-slate-900">2. Dichte:</strong><br>
+                        Warme Teilchen haben <span class="text-green-600 font-bold bg-green-50 px-1 rounded">mehr</span> Platz. Das Gedränge ist daher <span class="text-green-600 font-bold bg-green-50 px-1 rounded">kleiner</span>.
+                    </p>
+                    
+                    <p>
+                        <strong class="text-slate-900">3. Formel:</strong><br>
+                        \[ \text{Dichte } (\rho) = \frac{\text{Masse } (m)}{\text{Volumen } (V)} \]
+                    </p>
+                    
+                    <p>
+                        <strong class="text-slate-900">4. Merksatz:</strong><br>
+                        Da bei Erwärmung das Volumen <span class="text-green-600 font-bold bg-green-50 px-1 rounded">steigt</span> und die Masse <span class="text-green-600 font-bold bg-green-50 px-1 rounded">gleich</span> bleibt, muss die Dichte <span class="text-green-600 font-bold bg-green-50 px-1 rounded">sinken</span>.
+                    </p>
+                    
+                    <p>
+                        <strong class="text-slate-900">5. Auftrieb:</strong><br>
+                        Warme Luft hat eine geringere Dichte als kalte Luft, deshalb <span class="text-green-600 font-bold bg-green-50 px-1 rounded">steigt sie nach oben</span>.
+                    </p>
+                </div>
+
+                <!-- Right Column: Visual Comparisons (Stacked) -->
+                <div class="flex flex-col gap-6 h-full">
+                    
+                    <!-- Cold Image -->
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-md flex-1 flex flex-col">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-blue-600 font-bold text-sm uppercase tracking-wide">❄️ Kalt</span>
+                            <span class="text-xs text-slate-400">Kleines Volumen</span>
+                        </div>
+                        <div class="border border-slate-100 bg-slate-100 rounded h-48 w-full relative overflow-hidden flex-grow">
+                            <canvas id="summaryCanvasCold" class="w-full h-full block"></canvas>
+                            <!-- Piston Overlay -->
+                            <div id="summaryPistonCold" class="absolute left-0 right-0 border-b-4 border-slate-500 bg-slate-300/50 pointer-events-none"></div>
+                        </div>
+                    </div>
+
+                    <!-- Warm Image -->
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-md flex-1 flex flex-col">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-red-500 font-bold text-sm uppercase tracking-wide">🔥 Warm</span>
+                            <span class="text-xs text-slate-400">Großes Volumen</span>
+                        </div>
+                        <div class="border border-slate-100 bg-slate-100 rounded h-48 w-full relative overflow-hidden flex-grow">
+                            <canvas id="summaryCanvasWarm" class="w-full h-full block"></canvas>
+                            <!-- Piston Overlay -->
+                            <div id="summaryPistonWarm" class="absolute left-0 right-0 border-b-4 border-slate-500 bg-slate-300/50 pointer-events-none"></div>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="mt-6 text-center border-t border-slate-100 pt-4">
+                <button onclick="closeSummary()" class="bg-slate-200 text-slate-700 px-8 py-3 rounded-lg hover:bg-slate-300 font-bold transition-colors">
+                    Schließen
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="text-center text-slate-400 py-8 text-sm">
+        <p>Interaktives Arbeitsblatt für den Physikunterricht</p>
+        <p class="mt-2 text-xs opacity-70">Autor der App: Fehling</p>
+    </footer>
+
+    <script>
+        // --- SIMULATION LOGIC ---
+        const canvas = document.getElementById('gasCanvas');
+        const ctx = canvas.getContext('2d');
+        const piston = document.getElementById('piston');
+        const volBar = document.getElementById('volBar');
+        const densBar = document.getElementById('densBar');
+        const tempSlider = document.getElementById('tempSlider');
+        
+        // Settings
+        const particleCount = 50;
+        const particles = [];
+        let temperature = 0; // 0 to 100
+        let containerHeight = 100; // Will change based on temp
+        let animationId;
+
+        // Initialize Canvas size
+        function resizeCanvas() {
+            if (!canvas.parentElement) return;
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Particle Class
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * (canvas.height * 0.4) + (canvas.height * 0.6); // Start at bottom
+                this.vx = (Math.random() - 0.5) * 2;
+                this.vy = (Math.random() - 0.5) * 2;
+                this.radius = 3;
+            }
+
+            update(tempFactor, limitY) {
+                // Speed depends on temperature
+                const speed = 1 + (tempFactor * 4); // Speed 1x to 5x
+                
+                this.x += this.vx * speed;
+                this.y += this.vy * speed;
+
+                // Bounce off walls
+                if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
+                
+                // Bounce off bottom
+                if (this.y > canvas.height) {
+                    this.y = canvas.height;
+                    this.vy *= -1;
+                }
+
+                // Bounce off piston (lid)
+                if (this.y < limitY) {
+                    this.y = limitY;
+                    this.vy *= -1;
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#3b82f6'; 
+                ctx.fill();
+                ctx.closePath();
+            }
+        }
+
+        // Init Particles
+        for(let i=0; i<particleCount; i++) {
+            particles.push(new Particle());
+        }
+
+        // Animation Loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Calculate Physics based on slider
+            const tVal = parseInt(tempSlider.value);
+            const tempFactor = tVal / 100;
+            
+            // Charles's Law (simplified): Volume increases with Temp
+            // Piston moves UP (y gets smaller) as temp increases
+            // Base height (cold) = 30% of canvas height (from bottom)
+            // Max height (hot) = 90% of canvas height
+            
+            const minHeightPx = canvas.height * 0.3; // Small volume (Cold)
+            const maxHeightPx = canvas.height * 0.9; // Large volume (Hot)
+            
+            const currentHeightPx = minHeightPx + (maxHeightPx - minHeightPx) * tempFactor;
+            
+            // The Y coordinate of the piston line (0 is top)
+            const pistonY = canvas.height - currentHeightPx;
+
+            // Visual updates
+            piston.style.top = `${pistonY}px`;
+            
+            // Bars
+            volBar.style.width = `${20 + (tempFactor * 80)}%`; // 20% to 100%
+            densBar.style.width = `${100 - (tempFactor * 60)}%`; // 100% to 40%
+
+            // Update Particles
+            particles.forEach(p => {
+                p.update(tempFactor, pistonY);
+                p.draw();
+            });
+
+            animationId = requestAnimationFrame(animate);
+        }
+
+        // Start animation only after window load to ensure canvas size is correct
+        window.onload = function() {
+            resizeCanvas();
+            animate();
+        };
+
+        // --- SNAPSHOT GENERATOR FOR SUMMARY ---
+        function renderSimulationSnapshot(canvasId, pistonId, tempFactor) {
+            const snCanvas = document.getElementById(canvasId);
+            const snPiston = document.getElementById(pistonId);
+            const snCtx = snCanvas.getContext('2d');
+            
+            // Get dimensions from parent container
+            const rect = snCanvas.parentElement.getBoundingClientRect();
+            // Fallback sizes if rect is 0 (hidden) - though timeout usually prevents this
+            snCanvas.width = rect.width || 300;
+            snCanvas.height = rect.height || 200;
+            
+            // Physics Calc (same as main sim)
+            const minHeightPx = snCanvas.height * 0.3;
+            const maxHeightPx = snCanvas.height * 0.9;
+            const currentHeightPx = minHeightPx + (maxHeightPx - minHeightPx) * tempFactor;
+            const pistonY = snCanvas.height - currentHeightPx;
+            
+            // Position Piston
+            snPiston.style.top = `${pistonY}px`;
+            snPiston.style.height = '10px';
+            
+            // Draw Static Particles
+            snCtx.clearRect(0, 0, snCanvas.width, snCanvas.height);
+            
+            // Generate temporary particles for snapshot
+            // (We want them to look randomly distributed in the available space)
+            const snapshotParticles = 30; 
+            for(let i=0; i<snapshotParticles; i++) {
+                const r = 3;
+                const x = Math.random() * snCanvas.width;
+                // Y must be between pistonY and bottom
+                const availableHeight = snCanvas.height - pistonY;
+                const y = pistonY + (Math.random() * availableHeight);
+                
+                snCtx.beginPath();
+                snCtx.arc(x, y, r, 0, Math.PI * 2);
+                snCtx.fillStyle = '#3b82f6';
+                snCtx.fill();
+                snCtx.closePath();
+            }
+        }
+
+        // --- QUIZ LOGIC ---
+        function checkAnswers() {
+            const selects = document.querySelectorAll('.quiz-select');
+            let allCorrect = true;
+            let answeredCount = 0;
+
+            selects.forEach(select => {
+                const correctVal = select.getAttribute('data-correct');
+                const userVal = select.value;
+
+                select.classList.remove('correct', 'incorrect');
+                
+                if (userVal === "") {
+                    allCorrect = false;
+                    return; // Skip styling if empty
+                }
+
+                answeredCount++;
+
+                if (userVal === correctVal) {
+                    select.classList.add('correct');
+                } else {
+                    select.classList.add('incorrect');
+                    allCorrect = false;
+                }
+            });
+
+            const msgDiv = document.getElementById('resultMessage');
+            msgDiv.classList.remove('hidden', 'bg-green-100', 'text-green-700', 'bg-red-100', 'text-red-700', 'bg-yellow-100', 'text-yellow-700');
+
+            if (answeredCount < selects.length) {
+                msgDiv.textContent = "Bitte fülle erst alle Lücken aus!";
+                msgDiv.classList.add('bg-yellow-100', 'text-yellow-700');
+            } else if (allCorrect) {
+                // Success Message
+                msgDiv.innerHTML = "🎉 Super! Alles richtig. Deine Zusammenfassung wird angezeigt...";
+                msgDiv.classList.add('bg-green-100', 'text-green-700');
+                
+                // Show Summary Modal
+                const modal = document.getElementById('summaryModal');
+                modal.classList.remove('hidden');
+                
+                // Render Snapshots immediately after showing modal
+                // (Wait a tick to ensure layout is calculated if transition is fast)
+                setTimeout(() => {
+                    renderSimulationSnapshot('summaryCanvasCold', 'summaryPistonCold', 0.0); // Cold = 0
+                    renderSimulationSnapshot('summaryCanvasWarm', 'summaryPistonWarm', 1.0); // Warm = 1
+                }, 100);
+                
+            } else {
+                msgDiv.textContent = "Einige Antworten stimmen noch nicht ganz. Schau dir die roten Felder nochmal an.";
+                msgDiv.classList.add('bg-red-100', 'text-red-700');
+            }
+            msgDiv.classList.remove('hidden');
+        }
+
+        function resetQuiz() {
+            const selects = document.querySelectorAll('.quiz-select');
+            selects.forEach(select => {
+                select.value = "";
+                select.classList.remove('correct', 'incorrect');
+            });
+            document.getElementById('resultMessage').classList.add('hidden');
+            
+            // Reset simulation too
+            tempSlider.value = 0;
+        }
+
+        function closeSummary() {
+            document.getElementById('summaryModal').classList.add('hidden');
+        }
+
+    </script>
+</body>
+</html>
